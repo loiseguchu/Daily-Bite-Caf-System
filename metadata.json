@@ -1,0 +1,5 @@
+{
+  "name": "Daily Bite Café Budgeting System",
+  "description": "A comprehensive financial management system for Daily Bite Café to track income, expenses, and budgets with role-based access control.",
+  "requestFramePermissions": []
+}

@@ -1,0 +1,133 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isManager() {
+      return isAuthenticated() && (
+        (request.auth.token.email == "loiseguchu14@gmail.com" && request.auth.token.email_verified == true) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manager')
+      );
+    }
+
+    function isAuditor() {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'auditor';
+    }
+
+    function isStaff() {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'staff';
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      function isValidUser(data) {
+        return hasRequiredFields(['uid', 'displayName', 'email', 'role']) &&
+               hasOnlyAllowedFields(['uid', 'displayName', 'email', 'role']) &&
+               data.uid is string && data.uid == userId &&
+               data.displayName is string && data.displayName.size() > 0 && data.displayName.size() < 100 &&
+               isValidEmail(data.email) &&
+               data.role in ['manager', 'staff', 'auditor'];
+      }
+
+      allow read: if isOwner(userId) || isManager() || isAuditor();
+      
+      // Allow a user to create their own profile as 'staff' OR if they are the admin email
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && (
+        (request.auth.token.email == "loiseguchu14@gmail.com" && request.auth.token.email_verified == true) ||
+        (isOwner(userId) && request.resource.data.role == 'staff') ||
+        isManager()
+      );
+      
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && (
+        isManager() || (isOwner(userId) && request.resource.data.role == resource.data.role)
+      );
+    }
+
+    match /transactions/{transactionId} {
+      function isValidTransaction(data) {
+        return hasRequiredFields(['amount', 'date', 'category', 'type', 'authorId', 'timestamp']) &&
+               hasOnlyAllowedFields(['amount', 'date', 'category', 'description', 'type', 'authorId', 'timestamp']) &&
+               data.amount is number && data.amount > 0 &&
+               data.date is string &&
+               data.category is string && data.category.size() > 0 &&
+               data.type in ['income', 'expense'] &&
+               data.authorId is string && data.authorId == request.auth.uid &&
+               data.timestamp == request.time;
+      }
+
+      allow read: if isManager() || isAuditor() || (isStaff() && resource.data.authorId == request.auth.uid);
+      allow create: if (isManager() || isStaff()) && isValidTransaction(request.resource.data);
+      allow update: if isManager() && isValidTransaction(request.resource.data);
+      allow delete: if isManager();
+    }
+
+    match /budgets/{budgetId} {
+      function isValidBudget(data) {
+        return hasRequiredFields(['category', 'limit', 'month', 'year', 'authorId', 'timestamp']) &&
+               hasOnlyAllowedFields(['category', 'limit', 'month', 'year', 'authorId', 'timestamp']) &&
+               data.category is string && data.category.size() > 0 &&
+               data.limit is number && data.limit > 0 &&
+               data.month is int && data.month >= 1 && data.month <= 12 &&
+               data.year is int &&
+               data.authorId is string && data.authorId == request.auth.uid &&
+               data.timestamp == request.time;
+      }
+
+      allow read: if isManager() || isAuditor();
+      allow write: if isManager() && isValidBudget(request.resource.data);
+    }
+
+    match /categories/{categoryId} {
+      function isValidCategory(data) {
+        return hasRequiredFields(['name', 'type', 'authorId', 'timestamp']) &&
+               data.name is string && data.name.size() > 0 &&
+               data.type in ['income', 'expense'] &&
+               data.authorId == request.auth.uid &&
+               data.timestamp == request.time;
+      }
+      allow read: if isAuthenticated();
+      allow write: if isManager() && isValidCategory(request.resource.data);
+    }
+
+    match /audit_logs/{logId} {
+      function isValidLog(data) {
+        return hasRequiredFields(['userId', 'actionType', 'timestamp']) &&
+               hasOnlyAllowedFields(['userId', 'actionType', 'description', 'timestamp']) &&
+               data.userId == request.auth.uid &&
+               data.timestamp == request.time;
+      }
+
+      allow read: if isManager() || isAuditor();
+      allow create: if isAuthenticated() && isValidLog(request.resource.data);
+    }
+  }
+}

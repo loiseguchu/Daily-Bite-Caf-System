@@ -1,0 +1,75 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile with role-based access control.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User's full name" },
+        "email": { "type": "string", "format": "email", "description": "User's email address" },
+        "role": { "type": "string", "enum": ["manager", "staff", "auditor"], "description": "User's role in the system" }
+      },
+      "required": ["uid", "displayName", "email", "role"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Financial record of income or expense.",
+      "type": "object",
+      "properties": {
+        "amount": { "type": "number", "description": "Transaction amount" },
+        "date": { "type": "string", "format": "date", "description": "Date of the transaction" },
+        "category": { "type": "string", "description": "Category (e.g., Food, Utilities, Sales)" },
+        "description": { "type": "string", "description": "Brief description of the transaction" },
+        "type": { "type": "string", "enum": ["income", "expense"], "description": "Type of transaction" },
+        "authorId": { "type": "string", "description": "UID of the user who recorded the transaction" },
+        "timestamp": { "type": "string", "format": "date-time", "description": "Server-side creation timestamp" }
+      },
+      "required": ["amount", "date", "category", "type", "authorId", "timestamp"]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "Monthly spending limit for a specific category.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "description": "Category name" },
+        "limit": { "type": "number", "description": "Maximum spending limit" },
+        "month": { "type": "integer", "description": "Month (1-12)" },
+        "year": { "type": "integer", "description": "Year" },
+        "authorId": { "type": "string", "description": "UID of the manager who set the budget" },
+        "timestamp": { "type": "string", "format": "date-time", "description": "Server-side creation timestamp" }
+      },
+      "required": ["category", "limit", "month", "year", "authorId", "timestamp"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Log of user actions for accountability.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the user who performed the action" },
+        "actionType": { "type": "string", "description": "Type of action (e.g., LOGIN, CREATE_TRANSACTION)" },
+        "description": { "type": "string", "description": "Detailed description of the action" },
+        "timestamp": { "type": "string", "format": "date-time", "description": "Server-side timestamp" }
+      },
+      "required": ["userId", "actionType", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Financial transactions"
+    },
+    "/budgets/{budgetId}": {
+      "schema": "Budget",
+      "description": "Monthly budgets"
+    },
+    "/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "System audit logs"
+    }
+  }
+}
